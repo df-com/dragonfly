@@ -149,6 +149,14 @@ void shuffle(std::vector<T>& arr1, std::vector<T2>& arr2) {
 	}
 }
 
+std::string to_lower_copy(const std::string& str) {
+	std::string upper_str;
+	for (char c : str) {
+		upper_str += tolower(c);
+	}
+	return upper_str;
+}
+
 std::string to_upper_copy(const std::string& str) {
 	std::string upper_str;
 	for (char c : str) {
@@ -157,16 +165,25 @@ std::string to_upper_copy(const std::string& str) {
 	return upper_str;
 }
 
-bool icontains(const std::vector<std::string>& vec, const std::string& value) {
-	std::vector<std::string> upvec;
-	for (auto& v : vec) {
-		upvec.push_back(to_upper_copy(v));
-	}
-	std::string upvalue = to_upper_copy(value);
-	if (std::find(upvec.begin(), upvec.end(), upvalue) != upvec.end()) {
-		return true;
-	}
-	return false;
+bool icontains(std::string_view str, std::string_view sub) {
+	if (sub.empty()) return true;
+
+	auto it = std::search(
+		str.begin(), str.end(),
+		sub.begin(), sub.end(),
+		[](char ch1, char ch2) {
+			return std::tolower(static_cast<unsigned char>(ch1)) ==
+			std::tolower(static_cast<unsigned char>(ch2));
+		}
+	);
+
+	return it != str.end();
+}
+
+bool icontains(const std::vector<std::string>& vec, std::string_view sub) {
+	return std::any_of(vec.begin(), vec.end(), [sub](std::string_view str) {
+		return icontains(str, sub);
+		});
 }
 
 template <class T>
