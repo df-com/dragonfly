@@ -120,16 +120,58 @@ public:
 	}
 };
 
-Time GetServerTime() {
-	httplib::Client cli(Config::instance().data_provider_addr(), Config::instance().data_provider_port());
-	std::string url = std::format("/time");
+bool IsValidIPv4(const std::string& str) {
+	const std::regex ipv4_pattern(R"(^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$)");
+	return std::regex_match(str, ipv4_pattern);
+}
+/**
+ * @param addr
+ *             - ""£º Config::instance().data_provider_addr()
+ *             - IP (like "192.168.1.100")
+ *             - host name (like "DESKTOP-ABCD")
+ */
+std::optional<Time> GetServerTime(const std::string& addr = "", int max_retries = 3) {
+	std::string final_addr;
+	if (addr.empty()) { final_addr = Config::instance().data_provider_addr(); }
+	else if (IsValidIPv4(addr)) { final_addr = addr; }
+	else {
+		final_addr = getIPAddressByHostname(addr);
+		if (final_addr.empty()) {
+			return std::nullopt;
+		}
+	}
+	int port = Config::instance().data_provider_port();
 
-	std::string content;
-	auto res = cli.Get(url.c_str(), [&](const char* data, size_t data_length) {
-		content.assign(data, data_length);
-	return true;
-		});
-	return Time(content);
+	httplib::Client cli(final_addr, port);
+
+	cli.set_connection_timeout(2, 0);
+	cli.set_read_timeout(3, 0);
+
+	std::string url = "/time";
+
+	for (int attempt = 1; attempt <= max_retries; ++attempt) {
+		std::string content;
+		auto res = cli.Get(url.c_str(), [&](const char* data, size_t data_length) {
+			content.append(data, data_length);
+		return true;
+			});
+
+		if (res && res->status == 200) {
+			try {
+				return Time(content);
+			}
+			catch (const std::exception& e) {
+				return std::nullopt;
+			}
+		}
+		else {
+			if (attempt < max_retries) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
+			}
+		}
+	}
+
+	return std::nullopt;
 }
 
 std::chrono::system_clock::time_point GetServerCNFUpdatedAt() {
