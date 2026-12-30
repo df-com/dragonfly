@@ -4,10 +4,10 @@ module;
 #include <map>
 #include <filesystem>
 #include <cassert>
+#include <unordered_map>
 #include <vector>
 #include <mutex>
 #include <SQLiteCpp/Database.h>
-//#include "candlestick.pb.h"
 
 import dragonfly.ind;
 
@@ -129,6 +129,28 @@ public:
 	const KNode k(size_t i) const { return KNode(sticks(), i); }
 	const KNode k(const Time& t) const { return KNode(sticks(), GetIndex(t)); }
 	const KNode nearest_k(const Time& t) const { return KNode(sticks(), GetNearestIndex(t)); }
+	int findMostFrequent(const std::vector<int>& nums) const {
+		if (nums.empty()) {
+			return -99999;
+		}
+
+		std::unordered_map<int, int> countMap;
+		for (int num : nums) {
+			countMap[num]++;
+		}
+
+		int mostFrequentNum = nums[0];
+		int maxCount = 0;
+
+		for (const auto& pair : countMap) {
+			if (pair.second > maxCount) {
+				maxCount = pair.second;
+				mostFrequentNum = pair.first;
+			}
+		}
+
+		return mostFrequentNum;
+	}
 	int sticks_size_per_day() const {
 		std::lock_guard<std::mutex> lock(g_mu);
 		if (cached_sticks_per_day_ != -1) {
@@ -162,14 +184,19 @@ public:
 			return count;
 		};
 
+		std::vector<int> counts;
+
 		int c1 = count_full_day(0);
-		int c2 = count_full_day(total / 2);
-		int c3 = count_full_day(total > 100 ? total - 100 : 0);
 
-		if (c1 == c2 || c1 == c3) return c1;
-		if (c2 == c3) return c2;
-
-		cached_sticks_per_day_ = std::max(std::min(c1, c2), std::min(std::max(c1, c2), c3));
+		counts.push_back(c1);
+		counts.push_back(count_full_day(total * 1 / 6));
+		counts.push_back(count_full_day(total * 2 / 6));
+		counts.push_back(count_full_day(total * 3 / 6));
+		counts.push_back(count_full_day(total * 4 / 6));
+		counts.push_back(count_full_day(total * 5 / 6));
+		if (total > 289 && period() == Period::M5)
+			counts.push_back(count_full_day(total - 288));
+		cached_sticks_per_day_ = findMostFrequent(counts);
 
 		return cached_sticks_per_day_;
 	}
